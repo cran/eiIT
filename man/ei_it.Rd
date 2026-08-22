@@ -49,17 +49,22 @@ as well as an adjusting option. This argument admits nine values: \code{"adjust"
 \code{"raw"}, \code{"regular"}, \code{"ordinary"}, \code{"simultaneous"}, \code{"enriched"}, \code{"semifull"},
 \code{"full"} and \code{"gold"}. See \strong{Details}. Default, \code{"adjust"}.}
 
-\item{init}{Starting values for the transition probabilities. One of the following.
+\item{init}{Starting values for the transition probabilities. One of:
 \describe{
-\item{\code{"uniform"} (default)}{All transition probabilities initialised to
-\eqn{1/C}. This is the maximum-entropy prior and the standard choice
+\item{\code{"uniform"} (default)}{All transition probabilities
+initialised to \eqn{1/C}. This is the maximum-entropy
+distribution on the simplex and the standard starting point
 in the GME literature.}
-\item{\code{"random"}}{Random Dirichlet-like draw. Useful to check solution stability
-across starts.}
-\item{.}{A numeric user-supplied starting matrix of shape R1xC2 (or of shape RxC
-if after accounting for new entries and exits of the election censuses the
-final matrix is of higher shape than R1xC2). If rows do not sum to 1,
-there are internally row-standardised.}
+\item{\code{"random"}}{Random Dirichlet-like draw. Useful to
+check solution stability across starts.}
+\item{A numeric matrix}{User-supplied starting matrix of shape
+R1xC2 (or of shape RxC if after accounting for new entries and
+exits of the election censuses the final matrix is of higher
+shape than R1xC2). Rows are internally row-standardised
+if they do not sum to 1. Can be used to warm-start the
+optimisation and accelerate convergence. In a future version,
+when combined with a penalty parameter \code{mu}, it will serve
+as a genuine prior on the transition structure.}
 }}
 
 \item{lambda}{Non-negative scalar. Shrinkage intensity for local matrices, \eqn{P_i}.
@@ -97,10 +102,10 @@ steps. Appropriate when the residual GME inconsistency is small
 (typically below 0.02) and local solutions do not deviate
 substantially from the global estimate.}
 \item{\code{"bootstrap"}}{Propagates the uncertainty of the global GME
-solution through the remaining stages of the procedure. Generates
-\code{B} perturbed global matrices by sampling from the asymptotic
-distribution \eqn{\hat{P} \sim \mathcal{N}(\hat{P}_{GME}, \hat{\Sigma}_{KKT})},
-projects each through the IPF and local estimation stages, and computes
+solution through the remaining stages of the procedure by applying
+parametric bootstrap. Generates \code{B} perturbed global matrices
+by sampling from the asymptotic distribution \eqn{\hat{P} \sim \mathcal{N}(\hat{P}_{GME},
+                 \hat{\Sigma}_{KKT})}, projects each through the IPF and local estimation stages, and computes
 empirical quantiles of the resulting final solutions. This approach
 captures the additional uncertainty introduced by the IPF projection
 and local composition steps.}
@@ -209,8 +214,7 @@ the composition (aggregation) of the local solutions.
 For \eqn{I} subtables with \eqn{R} row categories and \eqn{C} column
 categories, the GME estimator maximises the joint entropy of the transition probabilities
 and the reparametrised errors:
-\deqn{H(p, v) = -\sum_{j,k} p_{jk} \ln p_{jk} - \sum_{i,k} v_{ik} \ln v_{ik}}
-subject to the data constraints below, the Markov adding-up constraints
+\deqn{H(p, v) = -\sum_{j,k} p_{jk} \ln p_{jk} - \sum_{i,k} (v_{ik} \ln v_{ik} + (1-v_{ik}) \ln(1-v_{ik}))}
 \eqn{\sum_k p_{jk} = 1}, and non-negativity.
 
 In the GME estimator the observed row margins \eqn{x_{ij}} and column margins
@@ -228,7 +232,6 @@ less flexibility to absorb measurement error.
 When \code{ipf = TRUE}, a post-hoc IPF (Iterative Proportional Fitting)
 step projects \eqn{\hat{P}} onto the set of matrices exactly consistent
 with the observed margins. IPF is embedded into the information-theoretic
-framework: it is the algorithm that solves
 \deqn{\min_P \; KL(P \,\|\, \hat{P}) \quad \text{s.t.} \quad
   \mathbf{x}_{\cdot}^\top P = \mathbf{y}_{\cdot}^\top, \;
   P\mathbf{1} = \mathbf{1}, \; P \geq 0}

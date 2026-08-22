@@ -298,8 +298,9 @@
   V_hat <- matrix(v_hat, nrow = n, ncol = C)
 
   # --- recover lambda (n x C) from KKT: d L / d v_ik = 0 ---
-  # -(log(v_ik) + 1) + 2m * lambda_ik = 0
-  lambda <- (log(V_hat) + 1) / (2 * m_bound)
+  # -log(v_ik) + log(1-v_ik) + 2m * lambda_ik = 0
+  # implying lambda_ik = log(v_ik/(1-v_ik)) / (2m)
+  lambda <- log(V_hat / (1 - V_hat)) / (2 * m_bound)
 
   # --- recover mu (R) from KKT: d L / d p_jk = 0, averaged over k ---
   # mu_j = log(p_jk) + 1 + sum_i lambda_ik * x_ij  (for any k)
@@ -416,21 +417,21 @@
 .gme_obj <- function(theta, n.p, n.params) {
   p <- pmax(theta[seq_len(n.p)],              1e-12)
   v <- pmax(pmin(theta[(n.p + 1):n.params], 1 - 1e-12), 1e-12)
-  -(- sum(p * log(p)) - sum(v * log(v)))
+  -(- sum(p * log(p)) - sum(v * log(v) + (1-v) * log(1-v)))
 }
 
 # Gradient of .gme_obj
 .gme_grad <- function(theta, n.p, n.params) {
   p <- pmax(theta[seq_len(n.p)],              1e-12)
   v <- pmax(pmin(theta[(n.p + 1):n.params], 1 - 1e-12), 1e-12)
-  c(log(p) + 1, log(v) + 1)
+  c(log(p) + 1, log(v) - log(1 - v))
 }
 
 # GME objective (local): -(H_p + H_v) + lambda * KL(p || p_prior)
 .gme_obj_local <- function(theta, n.p.loc, n.loc, p.prior.vec, lambda) {
   p  <- pmax(theta[seq_len(n.p.loc)],             1e-12)
   v  <- pmax(pmin(theta[(n.p.loc + 1):n.loc], 1 - 1e-12), 1e-12)
-  H  <- -sum(p * log(p)) - sum(v * log(v))
+  H  <- -sum(p * log(p)) - sum(v * log(v) + (1-v) * log(1-v))
   kl <- sum(p * log(p / p.prior.vec))
   -H + lambda * kl
 }
@@ -440,10 +441,9 @@
   p  <- pmax(theta[seq_len(n.p.loc)],             1e-12)
   v  <- pmax(pmin(theta[(n.p.loc + 1):n.loc], 1 - 1e-12), 1e-12)
   gp <- (log(p) + 1) + lambda * (log(p / p.prior.vec) + 1)
-  gv <- log(v) + 1
+  gv <- log(v) - log(1 - v)
   c(gp, gv)
 }
-
 
 # ---- Equality constraint functions --------------------------------
 # Equality constraints (global):
@@ -652,9 +652,11 @@
     }
 
     # --- 5. Compose local solutions into a final global matrix ---
-    P.b <- apply(simplify2array(P.local.b), c(1L, 2L), sum)
-    P.b <- P.b/rowSums(P.b)
-    P.b[is.nan(P.b)] <- 1/C
+    # Convert to counts, sum, and row-standardise (consistent with ei_it)
+    P.b <- Reduce("+", lapply(seq_len(n), function(i)
+      P.local.b[[i]] * X0[i, ]))   # proporciones * conteos de fila = counts
+    P.b <- P.b / rowSums(P.b)      # row-estandarizar
+    P.b[is.nan(P.b)] <- 1 / C
     P.boot[b, ] <- P.b
   }
 
